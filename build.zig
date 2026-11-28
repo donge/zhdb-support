@@ -29,6 +29,54 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    _ = b.addModule("geometry", .{
+        .root_source_file = b.path("src/geometry.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    _ = b.addModule("json", .{
+        .root_source_file = b.path("src/json.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const net_mod = b.addModule("net", .{
+        .root_source_file = b.path("src/net.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const hex_mod = b.addModule("hex", .{
+        .root_source_file = b.path("src/hex.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    net_mod.addImport("hex", hex_mod);
+    const uuid_mod = b.addModule("uuid", .{
+        .root_source_file = b.path("src/uuid.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    uuid_mod.addImport("hex", hex_mod);
+    _ = b.addModule("csv", .{
+        .root_source_file = b.path("src/csv.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    _ = b.addModule("datetime", .{
+        .root_source_file = b.path("src/datetime.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    _ = b.addModule("text", .{
+        .root_source_file = b.path("src/text.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    _ = b.addModule("decimal", .{
+        .root_source_file = b.path("src/decimal.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
 
     const tests = b.addTest(.{
         .root_module = b.createModule(.{
