@@ -76,6 +76,11 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    _ = b.addModule("jit", .{
+        .root_source_file = b.path("src/jit.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
 
 
     const tests = b.addTest(.{
