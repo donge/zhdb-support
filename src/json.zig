@@ -207,3 +207,89 @@ pub fn parseValue(alloc: std.mem.Allocator, s: []const u8, i: *usize, canon: ?*s
     }
     return .{ .detail = "invalid token", .term = i.*, .unsupported = false };
 }
+pub fn arraySplit(alloc: std.mem.Allocator, s: []const u8, out: *std.ArrayList([]const u8)) !void {
+    var i: usize = 0;
+    while (i < s.len and std.ascii.isWhitespace(s[i])) i += 1;
+    if (i >= s.len or s[i] != '[') return error.NotArray;
+    i += 1;
+    while (true) {
+        while (i < s.len and std.ascii.isWhitespace(s[i])) i += 1;
+        if (i < s.len and s[i] == ']') return;
+        const start = i;
+        var depth: usize = 0; var instr = false; var esc = false;
+        while (i < s.len) : (i += 1) {
+            const ch = s[i];
+            if (instr) {
+                if (esc) esc = false else if (ch == '\\') esc = true else if (ch == '"') instr = false;
+            } else if (ch == '"') {
+                instr = true;
+            } else if (ch == '[' or ch == '{') {
+                depth += 1;
+            } else if (ch == ']' or ch == '}') {
+                if (depth == 0) break;
+                depth -= 1;
+            } else if (ch == ',' and depth == 0) break;
+        }
+        try out.append(alloc, std.mem.trim(u8, s[start..i], " \t\r\n"));
+        if (i < s.len and s[i] == ',') {
+            i += 1;
+            continue;
+        }
+        return;
+    }
+}
+pub fn objectSplit(alloc: std.mem.Allocator, s: []const u8, keys: *std.ArrayList([]const u8), vals: *std.ArrayList([]const u8)) !void {
+    var i: usize = 0;
+    while (i < s.len and std.ascii.isWhitespace(s[i])) i += 1;
+    if (i >= s.len or s[i] != '{') return error.NotObject;
+    i += 1;
+    while (true) {
+        while (i < s.len and std.ascii.isWhitespace(s[i])) i += 1;
+        if (i < s.len and s[i] == '}') return;
+        if (i >= s.len or s[i] != '"') return error.NotObject;
+        const ks = i;
+        i += 1;
+        var esc = false;
+        while (i < s.len) : (i += 1) {
+            if (esc) esc = false else if (s[i] == '\\') esc = true else if (s[i] == '"') break;
+        }
+        const key = if (i < s.len) s[ks + 1 .. i] else "";
+        if (i < s.len) i += 1;
+        while (i < s.len and std.ascii.isWhitespace(s[i])) i += 1;
+        if (i >= s.len or s[i] != ':') return error.NotObject;
+        i += 1;
+        while (i < s.len and std.ascii.isWhitespace(s[i])) i += 1;
+        const vs = i;
+        var depth: usize = 0; var instr = false; esc = false;
+        while (i < s.len) : (i += 1) {
+            const ch = s[i];
+            if (instr) {
+                if (esc) esc = false else if (ch == '\\') esc = true else if (ch == '"') instr = false;
+            } else if (ch == '"') {
+                instr = true;
+            } else if (ch == '[' or ch == '{') {
+                depth += 1;
+            } else if (ch == ']' or ch == '}') {
+                if (depth == 0) break;
+                depth -= 1;
+            } else if (ch == ',' and depth == 0) break;
+        }
+        try keys.append(alloc, key);
+        try vals.append(alloc, std.mem.trim(u8, s[vs..i], " \t\r\n"));
+        if (i < s.len and s[i] == ',') {
+            i += 1;
+            continue;
+        }
+        return;
+    }
+}
+pub fn unquote(alloc: std.mem.Allocator, s: []const u8) []const u8 {
+    const t = std.mem.trim(u8, s, " \t\r\n");
+    if (t.len < 2 or t[0] != '"') return t;
+    var i: usize = 1;
+    const r = parseString(alloc, t, &i, false);
+    return switch (r) {
+        .ok => |v| v,
+        else => t[1 .. t.len - 1],
+    };
+}
