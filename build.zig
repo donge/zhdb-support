@@ -81,6 +81,11 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    _ = b.addModule("lockmgr", .{
+        .root_source_file = b.path("src/lockmgr.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
 
 
     const tests = b.addTest(.{
