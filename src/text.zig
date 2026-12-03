@@ -147,3 +147,26 @@ pub fn collationFlavorName(low: []const u8) u8 {
     if (std.ascii.eqlIgnoreCase(low, "c") or std.ascii.eqlIgnoreCase(low, "posix")) return 0;
     return 1;
 }
+
+pub fn parseSize(text: []const u8) !u64 {
+    if (text.len == 0) return error.InvalidSize;
+    var mult: u64 = 1;
+    var end = text.len;
+    switch (text[text.len - 1]) {
+        'k', 'K' => {
+            mult = 1024;
+            end -= 1;
+        },
+        'm', 'M' => {
+            mult = 1024 * 1024;
+            end -= 1;
+        },
+        'g', 'G' => {
+            mult = 1024 * 1024 * 1024;
+            end -= 1;
+        },
+        else => {},
+    }
+    const n = try std.fmt.parseInt(u64, text[0..end], 10);
+    return n * mult;
+}
