@@ -65,15 +65,15 @@ fn clearIcache(start: [*]const u8, len: usize) void {
     const end = @intFromPtr(start) + len;
     var p = base;
     while (p < end) : (p += line) {
-        asm volatile ("dc cvau, %[p]" : : [p] "r" (p) : "memory");
+        asm volatile ("dc cvau, %[p]" : : [p] "r" (p) : .{ .memory = true });
     }
-    asm volatile ("dsb ish" ::: "memory");
+    asm volatile ("dsb ish" ::: .{ .memory = true });
     p = base;
     while (p < end) : (p += line) {
-        asm volatile ("ic ivau, %[p]" : : [p] "r" (p) : "memory");
+        asm volatile ("ic ivau, %[p]" : : [p] "r" (p) : .{ .memory = true });
     }
-    asm volatile ("dsb ish" ::: "memory");
-    asm volatile ("isb" ::: "memory");
+    asm volatile ("dsb ish" ::: .{ .memory = true });
+    asm volatile ("isb" ::: .{ .memory = true });
 }
 const DynCode = struct {
     words: std.ArrayList(u32) = .empty,
@@ -212,11 +212,14 @@ pub fn compileSumI64Vec16(gpa: std.mem.Allocator) !Executable {
     try c.emit(movz(3, 0));
     inline for (0..8) |i| try c.emit(dupV2D(@intCast(i), 3));
     const loop = c.here();
+    // V16-V23 are caller-saved under AAPCS64; V8-V15 are callee-saved.
+    // Keeping the loads in V16-V23 avoids a prologue/epilogue and the
+    // ABI violation of using V8-V15 without restoring them.
     inline for (0..4) |i| {
-        try c.emit(ldpQPost(@intCast(8 + i * 2), @intCast(9 + i * 2), 0, 2));
+        try c.emit(ldpQPost(@intCast(16 + i * 2), @intCast(17 + i * 2), 0, 2));
     }
     inline for (0..8) |i| {
-        try c.emit(addV2D(@intCast(i), @intCast(i), @intCast(8 + i)));
+        try c.emit(addV2D(@intCast(i), @intCast(i), @intCast(16 + i)));
     }
     try c.emit(subsImm(1, 1, 1));
     const br = c.here();
