@@ -50,6 +50,31 @@ fn b(target: i64, here: i64) u32 {
 fn ret() u32 {
     return 0xD65F03C0;
 }
+/// Make freshly written code visible to the instruction fetcher. AArch64
+/// has separate data and instruction caches: mprotect(PROT_EXEC) is not a
+/// substitute for the clean/invalidate sequence. macOS exposes
+/// sys_icache_invalidate; Linux user space must run the maintenance ops.
+fn clearIcache(start: [*]const u8, len: usize) void {
+    if (comptime builtin.os.tag == .macos) {
+        sys_icache_invalidate(@constCast(start), len);
+        return;
+    }
+    if (comptime builtin.cpu.arch != .aarch64) return;
+    const line: usize = 64;
+    const base = @intFromPtr(start) & ~(line - 1);
+    const end = @intFromPtr(start) + len;
+    var p = base;
+    while (p < end) : (p += line) {
+        asm volatile ("dc cvau, %[p]" : : [p] "r" (p) : "memory");
+    }
+    asm volatile ("dsb ish" ::: "memory");
+    p = base;
+    while (p < end) : (p += line) {
+        asm volatile ("ic ivau, %[p]" : : [p] "r" (p) : "memory");
+    }
+    asm volatile ("dsb ish" ::: "memory");
+    asm volatile ("isb" ::: "memory");
+}
 const DynCode = struct {
     words: std.ArrayList(u32) = .empty,
     alloc: std.mem.Allocator,
@@ -73,7 +98,7 @@ const DynCode = struct {
         const mem = try std.posix.mmap(null, len, rw, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
         errdefer std.posix.munmap(mem);
         @memcpy(mem[0..bytes.len], bytes);
-        if (builtin.os.tag == .macos) sys_icache_invalidate(mem.ptr, bytes.len);
+        clearIcache(mem.ptr, bytes.len);
         const rx: std.posix.PROT = .{ .READ = true, .EXEC = true };
         _ = std.c.mprotect(mem.ptr, mem.len, rx);
         return .{ .mem = mem, .gpa = gpa };
