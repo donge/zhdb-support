@@ -91,6 +91,11 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    _ = b.addModule("mmap_alloc", .{
+        .root_source_file = b.path("src/mmap_alloc.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
 
 
     const tests = b.addTest(.{
