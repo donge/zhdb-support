@@ -632,3 +632,63 @@ test "group kernel is deterministic and exact (no reserved x18)" {
         }
     }
 }
+
+const GroupCacheEntry = struct {
+    key: [32]u8,
+    klen: u8,
+    exe: Executable,
+};
+var group_cache_lock = std.atomic.Value(u32).init(0);
+var group_cache: std.ArrayList(*GroupCacheEntry) = .empty;
+
+fn cacheLock() void {
+    while (group_cache_lock.cmpxchgWeak(0, 1, .acquire, .monotonic) != null) {
+        std.atomic.spinLoopHint();
+    }
+}
+
+fn cacheUnlock() void {
+    group_cache_lock.store(0, .release);
+}
+
+pub fn compileGroupAggCached(key_count: u8, specs: []const GroupSpec, key32: bool) !*const Executable {
+    var kb: [32]u8 = undefined;
+    var n: usize = 0;
+    kb[n] = key_count;
+    n += 1;
+    kb[n] = @intFromBool(key32);
+    n += 1;
+    kb[n] = @intCast(specs.len);
+    n += 1;
+    for (specs) |sp| {
+        switch (sp) {
+            .count_all => {
+                kb[n] = 0;
+                n += 1;
+            },
+            .sum => |s| {
+                kb[n] = 1;
+                kb[n + 1] = s.ptr;
+                kb[n + 2] = s.width;
+                n += 3;
+            },
+        }
+    }
+    cacheLock();
+    defer cacheUnlock();
+    for (group_cache.items) |e| {
+        if (e.klen == n and std.mem.eql(u8, e.key[0..n], kb[0..n])) return &e.exe;
+    }
+    var exe = try compileGroupAgg(std.heap.page_allocator, key_count, specs, key32);
+    const e = std.heap.page_allocator.create(GroupCacheEntry) catch {
+        exe.deinit();
+        return error.OutOfMemory;
+    };
+    e.* = .{ .key = kb, .klen = @intCast(n), .exe = exe };
+    group_cache.append(std.heap.page_allocator, e) catch {
+        exe.deinit();
+        std.heap.page_allocator.destroy(e);
+        return error.OutOfMemory;
+    };
+    return &e.exe;
+}
